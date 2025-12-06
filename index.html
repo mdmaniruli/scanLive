@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Barcode Matcher</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;padding:10px;text-align:center}
+input, button{width:100%;padding:12px;margin:5px 0;font-size:16px}
+#video-container{position:relative;width:100%;height:300px;background:#000}
+#overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.status{font-weight:bold;margin-top:10px}
+.matched{color:green}
+</style>
+</head>
+<body>
+<input id="target" type="text" placeholder="Enter target barcode">
+<button id="startBtn">Start Live Scan</button>
+<div id="status" class="status"></div>
+<div id="video-container"></div>
+<canvas id="overlay"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.0.12/dist/index.min.js"></script>
+<script>
+const { BrowserMultiFormatReader, NotFoundException } = ZXingBrowser;
+const targetEl = document.getElementById('target');
+const startBtn = document.getElementById('startBtn');
+const videoContainer = document.getElementById('video-container');
+const overlay = document.getElementById('overlay');
+const statusEl = document.getElementById('status');
+const overlayCtx = overlay.getContext('2d');
+
+let codeReader;
+let video;
+
+startBtn.addEventListener('click', async ()=>{
+    const target = targetEl.value.trim();
+    if(!target){ statusEl.textContent='Enter target barcode'; return; }
+
+    codeReader = new BrowserMultiFormatReader();
+
+    try{
+        videoContainer.innerHTML='';
+        video = document.createElement('video');
+        videoContainer.appendChild(video);
+
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = stream;
+        video.play();
+
+        video.addEventListener('loadedmetadata', ()=>{
+            overlay.width = video.videoWidth;
+            overlay.height = video.videoHeight;
+        });
+
+        statusEl.textContent='Scanning...';
+
+        codeReader.decodeFromVideoDevice(null, video, (result, err) => {
+            overlayCtx.clearRect(0,0,overlay.width,overlay.height);
+            if(result){
+                // Draw green box for detected barcode
+                if(result.resultPoints){
+                    overlayCtx.strokeStyle=(result.text===target)?'green':'yellow';
+                    overlayCtx.lineWidth=4;
+                    overlayCtx.beginPath();
+                    overlayCtx.moveTo(result.resultPoints[0].x,result.resultPoints[0].y);
+                    result.resultPoints.forEach(p=>overlayCtx.lineTo(p.x,p.y));
+                    overlayCtx.closePath();
+                    overlayCtx.stroke();
+                }
+                if(result.text===target){
+                    statusEl.textContent='MATCHED: '+result.text;
+                    statusEl.className='status matched';
+                    // optional beep: new Audio('https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg').play();
+                } else {
+                    statusEl.textContent='Detected: '+result.text;
+                    statusEl.className='status';
+                }
+            }
+        });
+
+    } catch(e){
+        statusEl.textContent='Camera error: '+e;
+    }
+});
+</script>
+</body>
+</html>
